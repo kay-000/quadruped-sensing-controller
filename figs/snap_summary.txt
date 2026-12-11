@@ -1,0 +1,14 @@
+threshold_dB  detected_%  extra_in_snap_run  speech_per_min  music_per_min  everyday_per_min  claps_per_min
+           8          50                  3          0.00          0.00          1.00         18.00
+          10          50                  2          0.00          0.00          1.00         18.00
+          12          50                  1          0.00          0.00          1.00         18.00
+          14          47                  1          0.00          0.00          1.00         18.00
+          16          43                  1          0.00          0.00          1.00         18.00
+          18          40                  1          0.00          0.00          1.00         15.00
+          20          37                  1          0.00          0.00          0.00         12.00
+          22          33                  1          0.00          0.00          0.00         12.00
+          25          27                  1          0.00          0.00          0.00         12.00
+          28          20                  1          0.00          0.00          0.00          6.00
+          32          10                  1          0.00          0.00          0.00          0.00
+
+default threshold 18 dB: 12/30 snaps detected, 1 extra triggers

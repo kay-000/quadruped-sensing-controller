@@ -1,0 +1,24 @@
+cond   offset  target_hz  hummed_hz  target_err_c  est_vs_ref_c  voiced_%  latency_ms
+quiet      -4      190.5      191.1             5           3.6        74         160
+quiet      -2      213.8      220.1            50           4.8        81          80
+quiet      +0      240.0      242.9            21           2.5        98          80
+quiet      +2      269.4      273.7            27           2.8        97          80
+quiet      +4      302.4      306.0            20           2.7        97          80
+noise      -4      190.5      222.6           269           3.1        90          80
+noise      -2      213.8      221.8            63           6.7        71          80
+noise      +0      240.0      243.7            26           3.8        95          80
+noise      +2      269.4      277.3            50           3.9        96          80
+noise      +4      302.4      308.1            32           3.1        91         nan
+
+quiet: mean |target error| 25 cents, mean |estimator vs offline| 3.3 cents, mean onset latency 96 ms
+
+noise: mean |target error| 88 cents, mean |estimator vs offline| 4.1 cents, mean onset latency 80 ms
+noise only: pitch reported in 0.0% of frames, nonzero turn in 0.0% of frames
+
+added-noise sweep (SNR dB: detected %, median error cents)
+    30:  88.6%     3.3
+    20:  85.6%     3.8
+    10:  51.8%     5.5
+     5:  37.7%     7.9
+     0:  28.3%    12.6
+    -5:  24.8%    45.7

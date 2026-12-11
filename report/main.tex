@@ -1,0 +1,161 @@
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage{amsmath,amsfonts}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage{booktabs}
+
+\newcommand{\fig}[3]{%
+  \begin{figure}[!t]
+    \centering
+    \includegraphics[width=#2\columnwidth]{#1}
+    \caption{#3}
+    \label{fig:\detokenize{#1}}
+  \end{figure}}
+\newcommand{\widefig}[3]{%
+  \begin{figure*}[!t]
+    \centering
+    \includegraphics[width=#2\textwidth]{#1}
+    \caption{#3}
+    \label{fig:\detokenize{#1}}
+  \end{figure*}}
+
+\begin{document}
+
+\title{Controlling a Simulated Quadruped Robot Using Hand Shadows, Humming, and Finger Snaps}
+
+\author{Kayla McFarlane%
+\thanks{K. McFarlane is with the Robotics Institute, Carnegie Mellon University, Pittsburgh, PA 15213 USA (e-mail: kmcfarla@andrew.cmu.edu).}}
+
+\maketitle
+
+\begin{abstract}
+This project presents a physical controller that operates a simulated quadruped robot using light, sound and push-button inputs. An ESP32 microcontroller reads three push buttons and a photoresistor, and a USB microphone records the user's voice. Two buttons select forward or backward walking, the photoresistor senses the shadow of the user's hand to set the walking speed, the pitch of the user's humming sets the turning rate, and a finger snap triggers an emergency stop. A light-level estimate that adapts to the room, a real-time pitch estimator and a snap detector were developed and characterized. The light sensor was calibrated against hand height under two lighting conditions, which showed that the hand casts little shadow unless the light comes from above. The pitch estimator differed from an offline reference by a mean of 3.3 cents in quiet conditions and 4.1 cents with background speech, and the snap detector detected 40\% of snaps with no false alarms during speech or music.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Human-robot interface, acoustic sensing, pitch estimation, light sensing, quadruped locomotion.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{M}{ost} interfaces for mobile robots rely on joysticks, keyboards or touch screens, which occupy the user's hands and attention~\cite{goodrich}. Light and sound offer inexpensive alternatives that can be sensed with common components, and they allow a robot to be controlled with gestures and the voice.
+
+Non-verbal voice input has been studied as a continuous control channel. Igarashi and Hughes~\cite{igarashi} showed that properties of the voice such as pitch and duration can control continuous parameters, for example scrolling a page for as long as a sound is held. The Vocal Joystick~\cite{bilmes} mapped vowel quality to direction and loudness to speed to move a cursor, and VoiceDraw~\cite{harada} used the same approach for hands-free drawing by people with motor impairments. Sporka \textit{et al.}~\cite{sporka} found that humming and whistling allowed faster real-time control of computer games than spoken commands, because a sound can be held and varied continuously while a spoken word must be completed and recognized first. These systems depend on a fast and reliable pitch estimator. The YIN algorithm~\cite{yin} estimates the fundamental frequency of speech and music from a normalized difference function and remains a standard method because it is accurate and simple to compute in real time.
+
+Short acoustic events such as snaps and claps are studied in the field of sound event detection, where recent systems classify events with learned models trained on large labeled datasets~\cite{dcase}. For a single event used as a stop command, a detector based on the energy, spectral content and onset of the sound needs no training data and responds within a few milliseconds.
+
+Light sensors have been used in mobile devices to detect the presence of the user's hand or head, for example to switch a phone to its handset mode when it is raised to the ear~\cite{hinckley}. A single photoresistor cannot measure distance directly, but the shadow of a hand reduces the light reaching it, which can serve as a proximity measure if the room light level is known.
+
+Quadruped robots are an appealing platform for such interfaces because they can walk in any direction and turn in place. Learned controllers achieve agile locomotion on real quadrupeds~\cite{hwangbo}, but a simple trotting gait~\cite{raibert} is sufficient to follow commanded forward and turning velocities in simulation. The physics engine MuJoCo~\cite{mujoco} and the robot models of the MuJoCo Menagerie~\cite{menagerie} make it possible to test a controller on an accurate model of a commercial robot without the hardware.
+
+This project develops a physical controller that operates a simulated Unitree Go2 quadruped in MuJoCo using light, sound and push-button inputs. An ESP32 microcontroller reads three push buttons and a photoresistor, and a USB microphone records the user's voice. The buttons command forward motion, backward motion and switching between standing and sitting. The photoresistor senses the height of the user's hand and sets the walking speed, the pitch of the user's humming sets the turning direction and rate, and a finger snap triggers an emergency stop.
+
+The sensing work consists of three parts. First, the photoresistor is calibrated against hand height, and a method that adapts to the room light level is developed and tested under different lighting conditions. Second, a real-time pitch estimator is developed for humming, and its accuracy and response time are measured with and without background speech. Third, a snap detector is developed and evaluated by its detection rate and its false alarm rate during speech, music and other common sounds. The two sensing systems, light and sound, are then integrated with a walking gait into a closed-loop robot controller. The original proposal also included status LEDs and a speaker, which were omitted because no current-limiting resistors were available.
+
+\section{Methods}
+
+\subsection{System Overview}
+Fig.~\ref{fig:figs/wiring.png} shows the circuit, and Fig.~\ref{fig:figs/setup_photo.jpg} shows the physical setup. The ESP32 samples the push buttons and the photoresistor at 100~Hz and sends the readings to a laptop over USB. The laptop records the microphone at 16~kHz, processes all sensor signals, and runs the MuJoCo~\cite{mujoco} simulation of a Unitree Go2 robot from the MuJoCo Menagerie~\cite{menagerie} at 50~Hz. Holding the forward or backward button makes the robot walk in that direction at a speed set by the shadow of the hand, and a third button switches between standing and sitting. The pitch of the user's humming turns the robot, and a finger snap stops it. The robot's status is shown by the built-in LED on the ESP32 and by text in the simulation window.
+
+\widefig{figs/wiring.png}{0.8}{Breadboard wiring. The buttons and the photoresistor connect each input pin to ground, and the internal pull-up resistors of the ESP32 complete each circuit.}
+\fig{figs/setup_photo.jpg}{0.8}{Physical setup: breadboard controller, ESP32, Blue Yeti microphone and laptop.}
+
+\subsection{Hand-Height Sensing with a Photoresistor}
+The photoresistor connects an analog input pin to ground, and the internal pull-up resistor of the ESP32 forms a voltage divider. The firmware averages eight 12-bit readings per sample and reports $r = 4095 - \text{ADC}$, which increases with light. A hand held above the sensor casts a shadow, and the shadow fraction is defined relative to an estimate $b$ of the unshadowed reading:
+\begin{equation}
+  s[n] = \max\!\left(0,\; 1 - \frac{r[n]}{b[n]}\right).
+\end{equation}
+The estimate adapts to the room light level as
+\begin{equation}
+  b[n+1] = b[n] + \alpha\,(r[n] - b[n]),
+\end{equation}
+with $\alpha = 0.01$ when $s[n] < s_\text{on}$ and $\alpha = 0.0005$ otherwise, which corresponds to time constants of 1~s without a hand and 20~s with a hand. The slow rate allows the estimate to follow a lasting change in room light while ignoring the brief shadow of the hand. The speed command is $v = \mathrm{clip}\big((s - s_\text{on})/(s_\text{full} - s_\text{on}),\,0,\,1\big)$ with $s_\text{on} = 0.12$ and $s_\text{full} = 0.6$.
+
+\subsection{Humming Pitch Estimation}
+Pitch is estimated with the YIN algorithm~\cite{yin} on 64~ms frames updated every 16~ms. For each frame, the difference function and its cumulative mean normalized form are
+\begin{equation}
+  d(\tau) = \sum_{j=1}^{W} \big(x_j - x_{j+\tau}\big)^2, \quad
+  d'(\tau) = \frac{d(\tau)}{\frac{1}{\tau}\sum_{k=1}^{\tau} d(k)},
+\end{equation}
+and the period is the first lag between 2~ms and 14~ms (70--500~Hz) at which $d'(\tau)$ falls below 0.15, refined by parabolic interpolation. Frames with a root-mean-square level below 0.005 are treated as silent. A hum has a steady pitch, while speech varies continuously. For this reason, a pitch is accepted only when at least four of the last five estimates exist and lie within one semitone of each other, and the median of these estimates is used. The pitch is expressed relative to the user's comfortable pitch $f_c$ as $\Delta = 12\log_2(f/f_c)$ semitones. Values within 0.75 semitones of $f_c$ produce no turn, and the turn command is $\omega = \mathrm{clip}(-\Delta/5,\,-1,\,1)$, with a higher pitch turning the robot to the right.
+
+\subsection{Snap Detection}
+A finger snap is a short sound whose energy lies mostly above 2~kHz. The microphone signal is filtered with a fourth-order Butterworth high-pass filter at 2~kHz, and the high-frequency energy $E_h$ and total energy $E$ are computed in 16~ms blocks. A slowly updated background level $B$ tracks $E_h$ when no snap is present. A snap is detected when $E_h > 10^{1.8}B$ (18~dB above the background), $E_h/E > 0.5$, and $E_h$ is at least four times its value in the previous block. A refractory period of 0.4~s prevents one snap from triggering twice.
+
+\subsection{Robot Control}
+The robot walks with a trotting gait~\cite{raibert} in which diagonal leg pairs alternate with a period of 0.4~s. During stance, each foot moves backward relative to the body by the distance the body should travel, and during swing it returns along a raised path with a height of 8~cm. Forward motion and turning are combined by giving each foot the displacement of its hip under the commanded forward and turning velocities. Joint targets are computed from the foot positions by analytic inverse kinematics and tracked by a proportional-derivative controller. Because the feet slip slightly during stance, the step lengths are scaled by gains of 1.5 for forward motion, 1.1 for backward motion and 1.3 for turning, chosen so that the measured speeds in simulation match the commands: 0.54~m/s for a command of 0.5~m/s forward, $-0.49$~m/s for $-0.5$~m/s backward, and 1.20~rad/s for a turning command of 1.2~rad/s. A small correction of the leg lengths based on the body's roll and pitch keeps the body level (Fig.~\ref{fig:figs/sim_screenshot.png}). The robot has four states: sitting, standing, walking and emergency stop. A snap places the robot in the emergency stop state, in which it sits and ignores motion commands until the stand button is pressed.
+
+\fig{figs/sim_screenshot.png}{0.9}{The simulated Unitree Go2 robot walking while turning.}
+
+\subsection{Evaluation Experiments}
+All experiments were performed in an apartment by a single user, with the Blue Yeti microphone placed about 60~cm from the user.
+
+\textit{Light sensor calibration:} The reading was recorded for 3~s with the hand held flat at heights of approximately 2, 5, 10, 20 and 30~cm above the sensor, estimated by eye, under bright and dim room lighting. A 60~s adaptation test was then recorded in which the room lights were switched on at about 18~s and the hand was held about 5~cm above the sensor from about 29 to 35~s.
+
+\textit{Pitch accuracy:} The user hummed five reference notes at $-4$, $-2$, $0$, $+2$ and $+4$ semitones from the comfortable pitch, each played from the laptop before recording. Each note was recorded in quiet conditions and again with recorded speech played from the laptop speaker. The real-time estimate was compared with an offline YIN estimate using longer frames, and with the reference note. A recording of speech without humming was used to count false pitch reports. Speech was also added digitally to the quiet recordings at signal-to-noise ratios from 30 to $-5$~dB.
+
+\textit{Snap detection:} The user snapped 30 times in response to on-screen prompts. False alarms were counted during 60~s each of recorded speech, music and everyday sounds such as talking and typing, and during about 10 claps. The recordings were reprocessed at detection thresholds from 8 to 32~dB.
+
+\textit{Closed-loop operation:} The integrated controller was run for 170~s with the ESP32 and the microphone connected while the user operated all inputs, and the sensor readings, commands and robot pose were logged.
+
+\section{Results}
+
+\subsection{Light Sensor}
+Fig.~\ref{fig:figs/light_calibration.png} shows the reading and the shadow fraction against hand height. With no hand present, the reading was 2639 in bright lighting and 920 in dim lighting, a factor of 2.9. In bright lighting the hand reduced the reading by 2 to 7\% at every height, with no consistent trend, and the shadow fraction stayed below the threshold of 0.12. In dim lighting the reading increased when the hand was present, from 920 to between 1131 at 30~cm and 1481 at 2~cm, giving negative shadow fractions. A logarithmic fit of shadow fraction against height had a root-mean-square error of 0.27. In the adaptation test (Fig.~\ref{fig:figs/light_adaptation.png}), the reading rose from 920 to 2640 when the lights were switched on, the adaptive estimate reached 95\% of the new level within 3.6~s, and the speed command remained zero throughout. The hand held over the sensor reduced the reading by at most 8\%.
+
+\widefig{figs/light_calibration.png}{0.85}{Left: raw reading against hand height under two lighting conditions. Right: shadow fraction, which normalizes by the room light level, with a logarithmic fit.}
+\fig{figs/light_adaptation.png}{1.0}{Adaptation test: the room lights are switched on at about 18~s and a hand is held over the sensor from about 29 to 35~s.}
+
+\subsection{Pitch Estimation}
+Table~\ref{tab:hum} summarizes the pitch results. The user's comfortable pitch was 240~Hz, and the reference notes ranged from 190 to 302~Hz. The real-time estimator differed from the offline estimate by a mean of 3.3 cents in quiet conditions and 4.1 cents with speech, and the delay from the start of a hum to the first accepted pitch was 96~ms in quiet conditions and 80~ms with speech. The user's hum differed from the reference notes by a mean of 25 cents in quiet conditions and 88 cents with speech. With speech, the lowest note was hummed 269 cents too high, and without that trial the mean was 43 cents. With speech playing and no humming, no pitch was reported and no turn was commanded. With speech added digitally (Fig.~\ref{fig:figs/hum_snr.png}), the fraction of detected hum frames fell to about 50\% at a signal-to-noise ratio of 10~dB, and the median error of the accepted estimates remained below 13 cents down to 0~dB.
+
+\begin{table}[!t]
+  \centering
+  \caption{Pitch Estimation Results (One Semitone Equals 100 Cents)}
+  \label{tab:hum}
+  \begin{tabular}{lccc}
+    \toprule
+    & Error vs.\ & Error vs.\ & Frames \\
+    Condition & note (cents) & offline (cents) & detected (\%) \\
+    \midrule
+    Quiet  & 25 & 3.3 & 89 \\
+    Speech & 88 & 4.1 & 89 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\widefig{figs/hum_accuracy.png}{0.85}{Left: estimated pitch against the reference note. Right: real-time pitch tracks for the five quiet trials.}
+\fig{figs/hum_snr.png}{1.0}{Pitch estimator performance with speech added at decreasing signal-to-noise ratios.}
+
+\subsection{Snap Detection}
+At the default threshold of 18~dB, 12 of 30 snaps (40\%) were detected, with one additional trigger during the snap recording. The false alarm rates were 0, 0 and 1 per minute during speech, music and everyday sounds, and about 10 claps produced 5 triggers (Fig.~\ref{fig:figs/snap_detection.png}). Lowering the threshold to 12~dB raised the detection rate to 50\%, and lowering it further gave no improvement. A threshold of 20~dB removed the false alarm during everyday sounds and reduced the detection rate to 37\%.
+
+\widefig{figs/snap_detection.png}{0.85}{Left: detection rate against false alarm rate for each threshold. Right: the snap recording with prompts and detections.}
+
+\subsection{Closed-Loop Operation}
+During the 170~s run, the robot stood and sat with the stand button, turned in response to humming above and below the comfortable pitch, and entered the emergency stop state on 11 snap detections. A video of the run is available at \url{https://drive.google.com/file/d/1UbX_PMuX5ohkIldHTrI_PgMz3_e0LdAE/view?usp=sharing}. The forward and backward buttons were registered in the log, but while the forward button was held the shadow fraction reached at most 0.09, so the commanded speed remained zero. While the backward button was held the shadow fraction reached 0.18, which produced a small backward speed on a few occasions.
+
+\section{Discussion}
+
+\subsection{Light Sensing}
+Normalizing by the room light level handled changes in overall brightness: the adaptive estimate followed a threefold increase in light within 4~s without commanding motion. It did not make the hand-height calibration independent of lighting, because the shadow depends on where the light comes from. The light in the test room came mainly from the side and from the laptop screen. With light from the side, the hand blocked little light, and with the laptop screen as the main source in the dim condition it reflected light onto the sensor rather than shading it. For this reason, the logarithmic fit is not a meaningful model of the data, and in the closed-loop test the hand had to almost cover the sensor to command motion, which explains why forward and backward walking largely did not work. A light source above the sensor, a lower threshold, or an infrared emitter and detector that measure reflected light would give a more reliable measure of hand height.
+
+\subsection{Pitch Estimation}
+The pitch estimator was the most reliable input. Background speech changed its error by less than 1 cent on average, and the steadiness check prevented any turn from being commanded by speech alone, because speech rarely holds a steady pitch for several frames. Detection degraded only when the speech was within about 10~dB of the hum. The larger error relative to the reference notes reflects how accurately the user matched each note rather than the estimator, since the estimator agreed closely with the offline reference in every trial. In the closed-loop test, humming reliably turned the robot, which agrees with the finding of Sporka \textit{et al.}~\cite{sporka} that humming is well suited to continuous real-time control.
+
+\subsection{Snap Detection}
+The snap detector rarely produced false alarms, but it missed most snaps. Because the detection rate stopped increasing below 12~dB, the missed snaps were rejected by the other two conditions, the fraction of energy above 2~kHz and the rise relative to the previous block, rather than by the level threshold. These conditions were set from a small number of test snaps and appear to be too strict for snaps recorded at 60~cm. Because it is an emergency stop, a missed snap is the more serious error, so these conditions should be relaxed and the trade-off measured again. A learned classifier, as used in sound event detection~\cite{dcase}, could also separate snaps from claps, although triggering on claps is acceptable for a stop command, since a clap is also a deliberate action.
+
+\subsection{Limitations and Future Work}
+The photoresistor measures shadow rather than distance, and its response depends on the direction of the light source and the size of the hand. Hand heights in the calibration were estimated by eye rather than measured. The adaptive light estimate slowly reduces the speed if the hand is held still for longer than about 20~s. The pitch estimator responds to any steady voiced sound, so sustained vowels in speech could produce unintended turns. An external speaker and status LEDs were planned but omitted because no current-limiting resistors were available. All tests were performed by a single user in a single room, with one trial per condition. Future work could add a lamp above the sensor or a second photoresistor to sense hand position, relax the snap detection conditions, and evaluate the system with more users.
+
+\subsection{Conclusion}
+This project developed a controller for a simulated quadruped robot that uses a photoresistor, push buttons and a microphone. The adaptive estimate of the room light level followed a change in lighting within 4~s, but the hand cast a usable shadow only when it nearly covered the sensor, because the room light did not come from above. Humming pitch provided continuous steering, with the estimator within 4 cents of an offline reference and no false turns during speech. Snap detection produced few false alarms but detected only 40\% of snaps.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

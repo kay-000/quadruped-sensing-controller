@@ -1,0 +1,16 @@
+condition  height_cm  raw_mean  raw_std  shadow  shadow_std
+bright             2      2505     28.3   0.051     0.0107
+bright             5      2580     26.3   0.022     0.0100
+bright            10      2455     39.8   0.070     0.0151
+bright            20      2481      5.7   0.060     0.0022
+bright            30      2458     16.6   0.069     0.0063
+dim                2      1481     22.9  -0.610     0.0249
+dim                5      1509    131.4  -0.640     0.1428
+dim               10      1396     16.4  -0.517     0.0179
+dim               20      1176      8.1  -0.278     0.0088
+dim               30      1131     18.9  -0.229     0.0206
+
+fit shadow = 0.0846 ln(h_cm) + -0.3866, RMSE 0.2696
+speed=0 above about 397.6 cm, full speed below about 115490.6 cm
+
+sample interval median 10.0 ms
